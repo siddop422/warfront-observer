@@ -1,26 +1,29 @@
 # Warfront Observer
 
-Warfront Observer is a grand-strategy sandbox and geopolitical world simulator. Watch a living world evolve, or take control and reshape it.
+Warfront Observer is a grand-strategy sandbox and geopolitical world simulator. Watch nations develop, fight dynamic frontline wars, form alliances, or reshape the world in God Mode.
 
-## Downloads
+## Latest downloads — v1.1.0
 
-Open the **Releases** page for the latest builds:
+Open the [latest GitHub Release](https://github.com/siddop422/warfront-observer/releases/latest) for the current downloads:
 
-- **WarfrontObserver.html** — a single-file web build. Download it and open it in a current desktop browser. The core simulation runs locally.
-- **WarfrontObserver.exe** — portable x64 Windows launcher with the game HTML embedded. It requires the Microsoft Edge WebView2 Runtime.
-- **WarfrontObserver-Windows.zip** — contains both downloads.
+- **WarfrontObserver.html** — one-file browser build. Save and open it in a current desktop browser. The core simulation runs locally.
+- **WarfrontObserver.exe** — self-contained portable Windows x64 application. Microsoft Edge WebView2 Runtime is required.
+- **WarfrontObserver-Compact.7z** — maximum-compression archive containing the EXE and HTML.
+- **WarfrontObserver-Windows.zip** — standard ZIP archive containing both files.
 
-## Features
+The compact 7z archive is the smallest package option. The standalone EXE is available separately.
 
-- Real-time world simulation with nations, economies, armies and changing frontlines
+## Game systems
+
+- Real-time nation simulation, economies, armies and changing frontlines
 - Wars, diplomacy, peace deals, alliances and puppet states
 - Scenario and ruleset selection
-- Nation panels, rankings, war history and alliance ledgers
-- God Mode tools for map editing and direct world interventions
+- Rankings, war history and alliance ledgers
+- God Mode world editing and intervention tools
 - Custom nation AI rule scripts and personality presets
 - Canvas-based world map and built-in sound effects
 
-## Controls
+## Keyboard controls
 
 - **Enter / Space** — start from the title screen
 - **Space** — pause or resume the simulation
@@ -31,10 +34,10 @@ Open the **Releases** page for the latest builds:
 - **1–5** — change simulation speed
 - **Esc** — close the active panel or pause/resume
 
-## Build notes
+## Source and builds
 
-The original project is included in `warfront-observer.zip` (React + TypeScript + Vite). GitHub Actions builds the downloadable single-file HTML and Windows executable from that source.
+The updated project source is stored in the source-parts folder as eight Base64 chunks of an XZ-compressed archive. GitHub Actions verifies its checksum, restores the source, builds a single-file HTML page, publishes the Windows app, and creates both ZIP and maximum-compression 7z packages.
 
-The HTML build does not need Google Fonts or a web server. The Windows wrapper uses WebView2, so install the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if Windows reports that the runtime is missing.
+The HTML build does not require Google Fonts or a local server. Optional Gemini-backed features may need network access and a user-provided API key; no API key is included in releases.
 
-Some optional AI integrations may need network access and a user-supplied API key. No API key is bundled in the release.
+Older releases remain available in the Releases history.
