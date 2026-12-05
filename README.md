@@ -36,7 +36,7 @@ The compact 7z archive is the smallest package option. The standalone EXE is ava
 
 ## Source and builds
 
-The updated project source is stored in the source-parts folder as eight Base64 chunks of an XZ-compressed archive. GitHub Actions verifies its checksum, restores the source, builds a single-file HTML page, publishes the Windows app, and creates both ZIP and maximum-compression 7z packages.
+The updated project source is stored in the source-parts folder as nine Base64 chunks of an XZ-compressed archive. GitHub Actions verifies its checksum, restores the source, builds a single-file HTML page, publishes the Windows app, and creates both ZIP and maximum-compression 7z packages.
 
 The HTML build does not require Google Fonts or a local server. Optional Gemini-backed features may need network access and a user-provided API key; no API key is included in releases.
 
