@@ -88,8 +88,8 @@ jobs:
         shell: pwsh
         working-directory: websrc
         run: |
-          npm install --no-audit --no-fund
-          npm install --no-save --no-audit --no-fund vite-plugin-singlefile
+          npm install --legacy-peer-deps --no-audit --no-fund
+          npm install --no-save --legacy-peer-deps --no-audit --no-fund vite-plugin-singlefile
 
       - name: Build game HTML
         shell: pwsh
@@ -99,7 +99,22 @@ jobs:
           if (!(Test-Path "dist/index.html")) {
             throw "Vite did not produce dist/index.html."
           }
-          python -c "from pathlib import Path; import re; p=Path('dist/index.html'); s=p.read_text(encoding='utf-8'); bad=[]; bad += ['external script'] if re.search(r'<script[^>]+src=',s,re.I) else []; bad += ['external stylesheet'] if re.search(r'<link[^>]+rel=[\"\\x27]stylesheet',s,re.I) else []; bad += ['remote Google fonts'] if re.search(r'fonts\\.(googleapis|gstatic)\\.com',s,re.I) else []; print('Single-file HTML size:',p.stat().st_size,'bytes'); print('Build validation:', 'PASS' if not bad else ', '.join(bad)); raise SystemExit(1 if bad else 0)"
+          @'
+          from pathlib import Path
+          import re
+          p = Path("dist/index.html")
+          s = p.read_text(encoding="utf-8")
+          checks = {
+              "external script": r"<script[^>]+src=",
+              "external stylesheet": r"<link[^>]+rel=.stylesheet",
+              "remote Google fonts": r"https?://fonts\\.(googleapis|gstatic)\\.com",
+          }
+          bad = [name for name, pattern in checks.items() if re.search(pattern, s, re.I)]
+          print("Single-file HTML size:", p.stat().st_size, "bytes")
+          print("Build validation:", "PASS" if not bad else ", ".join(bad))
+          raise SystemExit(1 if bad else 0)
+          '@ | Set-Content -Path "validate_singlefile.py" -Encoding utf8
+          python validate_singlefile.py
           Copy-Item "dist/index.html" "..\artifacts\WarfrontObserver.html" -Force
 
       - name: Prepare embedded game page
