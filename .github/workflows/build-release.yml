@@ -1,0 +1,141 @@
+name: Build Warfront Observer
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'warfront-observer.zip'
+      - 'packaging/windows/**'
+      - '.github/workflows/build-release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Extract game source
+        shell: pwsh
+        run: |
+          if (!(Test-Path "warfront-observer.zip")) {
+            throw "warfront-observer.zip was not found in the repository."
+          }
+          New-Item -ItemType Directory -Force -Path "websrc", "artifacts" | Out-Null
+          python -c "import zipfile; zipfile.ZipFile('warfront-observer.zip').extractall('websrc')"
+
+      - name: Configure single-file offline HTML build
+        shell: pwsh
+        run: |
+          @'
+          from pathlib import Path
+          import re
+
+          root = Path("websrc")
+          config_path = root / "vite.config.ts"
+          config = config_path.read_text(encoding="utf-8")
+
+          if "vite-plugin-singlefile" not in config:
+              config = config.replace(
+                  "import react from '@vitejs/plugin-react';",
+                  "import react from '@vitejs/plugin-react';\nimport { viteSingleFile } from 'vite-plugin-singlefile';"
+              )
+              config = config.replace(
+                  "      },\n    ],",
+                  "      },\n      viteSingleFile(),\n    ],"
+              )
+          if "cssCodeSplit:" not in config:
+              config = config.replace(
+                  "    server: {",
+                  "    build: {\n      cssCodeSplit: false,\n      assetsInlineLimit: 100000000,\n      rollupOptions: { output: { inlineDynamicImports: true } },\n    },\n    server: {"
+              )
+          config_path.write_text(config, encoding="utf-8")
+
+          html_path = root / "index.html"
+          html = html_path.read_text(encoding="utf-8")
+          html = re.sub(
+              r"\s*<link\b[^>]*(?:fonts\.googleapis\.com|fonts\.gstatic\.com)[^>]*>",
+              "",
+              html,
+              flags=re.IGNORECASE
+          )
+          html_path.write_text(html, encoding="utf-8")
+
+          css_path = root / "src" / "index.css"
+          if css_path.exists():
+              css = css_path.read_text(encoding="utf-8")
+              css = re.sub(r"@import\s+url\([^)]*(?:fonts\.googleapis\.com|fonts\.gstatic\.com)[^)]*\);?", "", css, flags=re.IGNORECASE)
+              css_path.write_text(css, encoding="utf-8")
+          print("Configured Vite single-file output and removed remote font dependencies.")
+          '@ | Set-Content -Path "configure_build.py" -Encoding utf8
+          python configure_build.py
+
+      - name: Install JavaScript dependencies
+        shell: pwsh
+        working-directory: websrc
+        run: |
+          npm install --no-audit --no-fund
+          npm install --no-save --no-audit --no-fund vite-plugin-singlefile
+
+      - name: Build game HTML
+        shell: pwsh
+        working-directory: websrc
+        run: |
+          npm run build
+          if (!(Test-Path "dist/index.html")) {
+            throw "Vite did not produce dist/index.html."
+          }
+          python -c "from pathlib import Path; import re; p=Path('dist/index.html'); s=p.read_text(encoding='utf-8'); bad=[]; bad += ['external script'] if re.search(r'<script[^>]+src=',s,re.I) else []; bad += ['external stylesheet'] if re.search(r'<link[^>]+rel=[\"\\x27]stylesheet',s,re.I) else []; bad += ['remote Google fonts'] if re.search(r'fonts\\.(googleapis|gstatic)\\.com',s,re.I) else []; print('Single-file HTML size:',p.stat().st_size,'bytes'); print('Build validation:', 'PASS' if not bad else ', '.join(bad)); raise SystemExit(1 if bad else 0)"
+          Copy-Item "dist/index.html" "..\artifacts\WarfrontObserver.html" -Force
+
+      - name: Prepare embedded game page
+        shell: pwsh
+        run: |
+          Copy-Item "artifacts/WarfrontObserver.html" "packaging/windows/Game.html" -Force
+
+      - name: Publish portable Windows EXE
+        shell: pwsh
+        run: |
+          dotnet publish "packaging/windows/WarfrontObserver.csproj" --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false --output "artifacts/publish"
+          if (!(Test-Path "artifacts/publish/WarfrontObserver.exe")) {
+            throw "The Windows executable was not produced."
+          }
+          Copy-Item "artifacts/publish/WarfrontObserver.exe" "artifacts/WarfrontObserver.exe" -Force
+          Compress-Archive -Path "artifacts/WarfrontObserver.exe", "artifacts/WarfrontObserver.html" -DestinationPath "artifacts/WarfrontObserver-Windows.zip" -CompressionLevel Optimal -Force
+          Get-ChildItem artifacts/WarfrontObserver* | Select-Object Name, Length | Format-Table -AutoSize
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: Warfront Observer 1.0.0
+          body: |
+            ## Warfront Observer 1.0.0
+
+            First Windows and standalone-web build of the existing Warfront Observer strategy simulator.
+
+            - **WarfrontObserver.html** — single-file HTML build. Save it and open it in a modern browser; core simulation runs locally.
+            - **WarfrontObserver.exe** — portable x64 Windows app with the HTML game embedded. Microsoft Edge WebView2 Runtime is required.
+            - **WarfrontObserver-Windows.zip** — both files together.
+
+            Google Fonts are not required. Gemini-backed features, if enabled in the source, still require an internet connection and a user-provided API key.
+          files: |
+            artifacts/WarfrontObserver.html
+            artifacts/WarfrontObserver.exe
+            artifacts/WarfrontObserver-Windows.zip
+          fail_on_unmatched_files: true
+          make_latest: true
