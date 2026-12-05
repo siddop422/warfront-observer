@@ -34,8 +34,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path "websrc", "artifacts" | Out-Null
           $parts = @(Get-ChildItem "source-parts/warfront-observer-source.tar.xz.b64.*" | Sort-Object Name)
-          if ($parts.Count -ne 8) {
-            throw "Expected 8 compressed source parts; found $($parts.Count)."
+          if ($parts.Count -ne 9) {
+            throw "Expected 9 compressed source parts; found $($parts.Count)."
           }
           $encoded = ($parts | ForEach-Object { (Get-Content -Raw -Encoding utf8 $_.FullName).Trim() }) -join ""
           if ($encoded.Length -ne 85920) {
