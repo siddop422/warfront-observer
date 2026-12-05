@@ -133,6 +133,17 @@ jobs:
           Compress-Archive -Path "artifacts/WarfrontObserver.exe", "artifacts/WarfrontObserver.html" -DestinationPath "artifacts/WarfrontObserver-Windows.zip" -CompressionLevel Optimal -Force
           Get-ChildItem artifacts/WarfrontObserver* | Select-Object Name, Length | Format-Table -AutoSize
 
+      - name: Upload build files as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WarfrontObserver-v1.0.0
+          path: |
+            artifacts/WarfrontObserver.html
+            artifacts/WarfrontObserver.exe
+            artifacts/WarfrontObserver-Windows.zip
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
