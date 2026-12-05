@@ -12,25 +12,23 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Inspect source archive
+      - uses: actions/checkout@v4
+      - name: Inspect project configuration
         shell: bash
         run: |
           python3 - <<'PY'
-          import zipfile, pathlib
-          archive = pathlib.Path("warfront-observer.zip")
-          if not archive.exists():
-              raise SystemExit("warfront-observer.zip was not found")
-          with zipfile.ZipFile(archive) as z:
-              infos = z.infolist()
-              print(f"ARCHIVE_ENTRIES={len(infos)}")
-              print(f"ARCHIVE_UNCOMPRESSED_BYTES={sum(i.file_size for i in infos)}")
-              for i in infos[:500]:
-                  print(f"{i.file_size:>10}  {i.filename}")
-              interesting = (".html", ".htm", ".json", ".md", ".csproj", ".sln", ".godot", ".tscn", ".gd", ".js", ".mjs", ".c", ".cpp", ".vcxproj", ".py", ".toml", ".xml", ".yml")
-              for i in infos:
-                  if i.filename.lower().endswith(interesting) and i.file_size <= 180000:
-                      print("\\n===== FILE: " + i.filename + " =====")
-                      print(z.read(i).decode("utf-8", "replace")[:9000])
+          import zipfile
+          files = ["vite.config.ts", ".env.example", "src/main.tsx", "src/components/AIScriptModal.tsx", "src/App.tsx"]
+          with zipfile.ZipFile("warfront-observer.zip") as z:
+              for name in files:
+                  try:
+                      data = z.read(name).decode("utf-8", "replace")
+                  except KeyError:
+                      print("MISSING:", name)
+                      continue
+                  print("\\n===== " + name + " =====")
+                  if name.endswith("App.tsx"):
+                      print(data[:12000])
+                  else:
+                      print(data[:22000])
           PY
