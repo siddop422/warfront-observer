@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'warfront-observer.zip'
+      - 'source-parts/**'
       - 'packaging/windows/**'
       - '.github/workflows/build-release.yml'
   workflow_dispatch:
@@ -29,14 +29,29 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
-      - name: Extract game source
+      - name: Restore compressed updated source
         shell: pwsh
         run: |
-          if (!(Test-Path "warfront-observer.zip")) {
-            throw "warfront-observer.zip was not found in the repository."
-          }
           New-Item -ItemType Directory -Force -Path "websrc", "artifacts" | Out-Null
-          python -c "import zipfile; zipfile.ZipFile('warfront-observer.zip').extractall('websrc')"
+          $parts = @(Get-ChildItem "source-parts/warfront-observer-source.tar.xz.b64.*" | Sort-Object Name)
+          if ($parts.Count -ne 8) {
+            throw "Expected 8 compressed source parts; found $($parts.Count)."
+          }
+          $encoded = ($parts | ForEach-Object { (Get-Content -Raw -Encoding utf8 $_.FullName).Trim() }) -join ""
+          if ($encoded.Length -ne 85920) {
+            throw "Compressed source length mismatch: $($encoded.Length) characters."
+          }
+          $bytes = [Convert]::FromBase64String($encoded)
+          [IO.File]::WriteAllBytes("warfront-observer-source.tar.xz", $bytes)
+          $hash = (Get-FileHash "warfront-observer-source.tar.xz" -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne "69027d1dbde7cf73a5367963c5159122fd6ee44f114c49635286b773967765b7") {
+            throw "Compressed source checksum mismatch: $hash"
+          }
+          python -c "import tarfile; archive=tarfile.open('warfront-observer-source.tar.xz','r:xz'); archive.extractall('websrc'); archive.close()"
+          if (!(Test-Path "websrc/package.json") -or !(Test-Path "websrc/src/App.tsx")) {
+            throw "Updated game source failed its structure check."
+          }
+          Write-Host "Restored verified updated source archive ($($bytes.Length) bytes)."
 
       - name: Configure single-file offline HTML build
         shell: pwsh
@@ -122,7 +137,7 @@ jobs:
         run: |
           Copy-Item "artifacts/WarfrontObserver.html" "packaging/windows/Game.html" -Force
 
-      - name: Publish portable Windows EXE
+      - name: Publish compact portable Windows EXE
         shell: pwsh
         run: |
           dotnet publish "packaging/windows/WarfrontObserver.csproj" --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false --output "artifacts/publish"
@@ -130,38 +145,54 @@ jobs:
             throw "The Windows executable was not produced."
           }
           Copy-Item "artifacts/publish/WarfrontObserver.exe" "artifacts/WarfrontObserver.exe" -Force
+
+      - name: Create maximum-compression package
+        shell: pwsh
+        run: |
+          $sevenZip = "C:\Program Files\7-Zip\7z.exe"
+          if (!(Test-Path $sevenZip)) {
+            choco install 7zip -y --no-progress
+          }
+          if (!(Test-Path $sevenZip)) {
+            throw "7-Zip could not be installed or located."
+          }
+          & $sevenZip a -t7z -mx=9 -m0=LZMA2:d=64m:fb=273 -ms=on -mmt=on "artifacts/WarfrontObserver-Compact.7z" "artifacts/WarfrontObserver.exe" "artifacts/WarfrontObserver.html"
+          if ($LASTEXITCODE -ne 0) { throw "7-Zip package compression failed." }
           Compress-Archive -Path "artifacts/WarfrontObserver.exe", "artifacts/WarfrontObserver.html" -DestinationPath "artifacts/WarfrontObserver-Windows.zip" -CompressionLevel Optimal -Force
           Get-ChildItem artifacts/WarfrontObserver* | Select-Object Name, Length | Format-Table -AutoSize
 
-      - name: Upload build files as workflow artifact
+      - name: Upload v1.1.0 build files
         uses: actions/upload-artifact@v4
         with:
-          name: WarfrontObserver-v1.0.0
+          name: WarfrontObserver-v1.1.0
           path: |
             artifacts/WarfrontObserver.html
             artifacts/WarfrontObserver.exe
             artifacts/WarfrontObserver-Windows.zip
+            artifacts/WarfrontObserver-Compact.7z
           if-no-files-found: error
           retention-days: 30
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: Warfront Observer 1.0.0
+          tag_name: v1.1.0
+          name: Warfront Observer 1.1.0
           body: |
-            ## Warfront Observer 1.0.0
+            ## Warfront Observer 1.1.0
 
-            First Windows and standalone-web build of the existing Warfront Observer strategy simulator.
+            Updated game source supplied by the project owner, packaged as a standalone HTML build and a portable Windows x64 application.
 
-            - **WarfrontObserver.html** — single-file HTML build. Save it and open it in a modern browser; core simulation runs locally.
-            - **WarfrontObserver.exe** — portable x64 Windows app with the HTML game embedded. Microsoft Edge WebView2 Runtime is required.
-            - **WarfrontObserver-Windows.zip** — both files together.
+            - **WarfrontObserver.html** — one-file browser build. Core simulation runs locally.
+            - **WarfrontObserver.exe** — self-contained portable Windows x64 app. Microsoft Edge WebView2 Runtime is required.
+            - **WarfrontObserver-Compact.7z** — maximum-compression package containing the EXE and HTML.
+            - **WarfrontObserver-Windows.zip** — standard ZIP package containing both files.
 
-            Google Fonts are not required. Gemini-backed features, if enabled in the source, still require an internet connection and a user-provided API key.
+            Google Fonts are not required. Optional Gemini-backed features may need internet access and a user-provided API key; no API key is bundled.
           files: |
             artifacts/WarfrontObserver.html
             artifacts/WarfrontObserver.exe
             artifacts/WarfrontObserver-Windows.zip
+            artifacts/WarfrontObserver-Compact.7z
           fail_on_unmatched_files: true
           make_latest: true
